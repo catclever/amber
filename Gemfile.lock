@@ -1,0 +1,24 @@
+PATH
+  remote: .
+  specs:
+    hyper_engine (0.1.0)
+      concurrent-ruby (~> 1.2)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    concurrent-ruby (1.3.6)
+
+PLATFORMS
+  arm64-darwin-24
+  ruby
+
+DEPENDENCIES
+  hyper_engine!
+
+CHECKSUMS
+  concurrent-ruby (1.3.6) sha256=6b56837e1e7e5292f9864f34b69c5a2cbc75c0cf5338f1ce9903d10fa762d5ab
+  hyper_engine (0.1.0)
+
+BUNDLED WITH
+  4.0.3

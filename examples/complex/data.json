@@ -1,0 +1,77 @@
+{
+  "users": [
+    {
+      "id": 1,
+      "name": "Alice (Pro)",
+      "vip_level": "Gold",
+      "region": "NY",
+      "risk_score": 10,
+      "address": { "zip": "10001" }
+    },
+    {
+      "id": 2,
+      "name": "Bob (New)",
+      "vip_level": "Bronze",
+      "region": "CA",
+      "risk_score": 80,
+      "address": { "zip": "90210" }
+    },
+    {
+      "id": 3,
+      "name": "Charlie (Whale)",
+      "vip_level": "Diamond",
+      "region": "TX",
+      "risk_score": 5,
+      "address": { "zip": "75001" }
+    }
+  ],
+  "products": [
+    {
+      "id": "p1",
+      "name": "Laptop",
+      "category": "Electronics",
+      "price": 1200,
+      "weight": 2.5,
+      "warehouse_id": "w1"
+    },
+    {
+      "id": "p2",
+      "name": "T-Shirt",
+      "category": "Clothing",
+      "price": 20,
+      "weight": 0.2,
+      "warehouse_id": "w2"
+    },
+    {
+      "id": "p3",
+      "name": "Fridge",
+      "category": "Appliances",
+      "price": 800,
+      "weight": 80.0,
+      "warehouse_id": "w1"
+    },
+    {
+      "id": "p4",
+      "name": "Headphones",
+      "category": "Electronics",
+      "price": 150,
+      "weight": 0.5,
+      "warehouse_id": "w3"
+    }
+  ],
+  "warehouses": [
+    { "id": "w1", "location": "NY", "inventory": { "p1": 50, "p3": 5 } },
+    { "id": "w2", "location": "CA", "inventory": { "p2": 100 } },
+    { "id": "w3", "location": "TX", "inventory": { "p4": 0 } }
+  ],
+  "coupons": [
+    { "code": "SAVE10", "type": "percent", "value": 0.1, "min_spend": 0 },
+    {
+      "code": "TECH20",
+      "type": "percent",
+      "value": 0.2,
+      "category": "Electronics"
+    },
+    { "code": "MINUS50", "type": "fixed", "value": 50, "min_spend": 500 }
+  ]
+}
