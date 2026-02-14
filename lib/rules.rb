@@ -37,6 +37,11 @@ module HyperEngine
         DependencyAnalysis.check_cycles!(@definitions)
       end
 
+      # Export the dependency graph to Graphviz DOT format
+      def to_dot
+        DependencyAnalysis.to_dot(@definitions)
+      end
+
       # Define a rule that infers a value from another object method
       # e.g. infer :user_id, from: :order
       def infer(target_field, from:)
@@ -94,6 +99,50 @@ module HyperEngine
       graph.keys.each do |node|
         detect_cycle(node, graph, [], Set.new)
       end
+    end
+
+    def self.to_dot(definitions)
+      dot = []
+      dot << "digraph Dependencies {"
+      dot << "  rankdir=LR;"
+      dot << "  node [fontname=\"Helvetica\"];"
+      dot << "  edge [fontname=\"Helvetica\", fontsize=10];"
+
+      # 1. Defined Rules (Clusters)
+      definitions.each do |key, strategies|
+        # The Key itself is a "Result Node" (The goal)
+        dot << "  \"#{key}\" [shape=box, style=filled, fillcolor=\"#e1f5fe\", color=\"#01579b\", label=\"#{key}\"];"
+
+        strategies.each_with_index do |strategy, index|
+          strategy_id = "#{key}_s#{index}"
+          # Strategy Node (The process)
+          dot << "  \"#{strategy_id}\" [shape=ellipse, style=filled, fillcolor=\"#fff9c4\", color=\"#fbc02d\", label=\"Strategy #{index + 1}\", fontsize=10];"
+          
+          # Strategy produces Result
+          dot << "  \"#{strategy_id}\" -> \"#{key}\" [style=dashed, arrowhead=onormal, color=\"#aaaaaa\"];"
+
+          # Dependencies -> Strategy
+          if strategy[:deps].empty?
+            # No dependencies
+          else
+            strategy[:deps].each do |dep|
+               dot << "  \"#{dep}\" -> \"#{strategy_id}\";"
+            end
+          end
+        end
+      end
+
+      # 2. Identify External Inputs (Nodes that are dependencies but not defined rules)
+      defined_keys = definitions.keys.map(&:to_s).to_set
+      all_deps = definitions.values.flatten.flat_map { |s| s[:deps] }.map(&:to_s).to_set
+      inputs = all_deps - defined_keys
+
+      inputs.each do |input|
+        dot << "  \"#{input}\" [shape=note, style=filled, fillcolor=\"#f3e5f5\", color=\"#8e24aa\", label=\"Input: #{input}\"];"
+      end
+
+      dot << "}"
+      dot.join("\n")
     end
 
     def self.detect_cycle(current, graph, path, visited)
