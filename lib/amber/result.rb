@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module HyperEngine
+module Amber
   # Encapsulates a rule calculation result with its dynamic priority.
   class Result
     attr_reader :value, :priority, :rule_name, :failure
@@ -38,7 +38,7 @@ module HyperEngine
 
     def contains_error?(val)
       case val
-      when HyperEngine::Failure
+      when Amber::Failure
         true
       when Hash
         val.values.any? { |v| contains_error?(v) }

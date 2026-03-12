@@ -2,13 +2,13 @@
 # frozen_string_literal: true
 require "json"
 require "readline"
-require_relative "../../lib/hyper_engine"
+require_relative "../../lib/amber"
 require_relative "db"
 require_relative "rules"
 
 include ComplexExample
 
-puts "=== HyperEngine Complex Example CLI ==="
+puts "=== Amber Complex Example CLI ==="
 puts "Commands:"
 puts "  help          Show this help"
 puts "  graph         Dump dependency graph JSON"
@@ -25,7 +25,7 @@ puts "  exit          Quit"
 def run_eval(input)
   puts "\n--> Input: #{input.to_json}"
   # Initialize Engine
-  engine = HyperEngine::Engine.new(input)
+  engine = Amber::Engine.new(input)
   
   # Resolve :final_bill
   begin
@@ -73,7 +73,7 @@ while buf = Readline.readline("> ", true)
   
   case cmd
   when "graph"
-    puts JSON.pretty_generate(HyperEngine::Rules.to_graph_json)
+    puts JSON.pretty_generate(Amber::Rules.to_graph_json)
   when "users"
     puts JSON.pretty_generate(MockDB.load_data[:users])
   when "products"

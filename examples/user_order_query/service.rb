@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../lib/hyper_engine"
+require_relative "../../lib/amber"
 require_relative "rules"
 
 # Simulate a Generic Service Class
@@ -9,7 +9,7 @@ class OrderQueryService
   # If block is given, executes ad-hoc query.
   # If no block, resolves the specified target.
   def query(context, target = nil, &block)
-    engine = HyperEngine::Engine.new(context)
+    engine = Amber::Engine.new(context)
     
     result = if block_given?
       engine.calculate(&block)

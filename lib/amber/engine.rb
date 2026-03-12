@@ -2,7 +2,7 @@
 
 require "concurrent"
 
-module HyperEngine
+module Amber
   class Engine
     def initialize(input_context = {})
       @context = input_context
@@ -20,7 +20,7 @@ module HyperEngine
     # Ad-hoc Calculation: Execute a block with automatic dependency resolution
     def calculate(&block)
       # 1. Spy on the block to find dependencies
-      spy = HyperEngine::DependencySpy.new
+      spy = Amber::DependencySpy.new
       begin
         spy.instance_eval(&block)
       rescue StandardError
@@ -75,16 +75,16 @@ module HyperEngine
             raw_result = runtime_ctx.instance_eval(&strategy[:block])
 
             # Normalize result to Result object
-            res_obj = if raw_result.is_a?(::HyperEngine::Result)
+            res_obj = if raw_result.is_a?(::Amber::Result)
                         raw_result
                       else
                         # Default priority 1 if not specified
-                        ::HyperEngine::Result.new(raw_result, priority: 1)
+                        ::Amber::Result.new(raw_result, priority: 1)
                       end
             
             res_obj
           rescue => e
-            ::HyperEngine::Result.new(nil, priority: -1) # Nil value indicates skip/failure
+            ::Amber::Result.new(nil, priority: -1) # Nil value indicates skip/failure
           end
         end
       end
@@ -146,7 +146,7 @@ module HyperEngine
 
       # Helper to wrap result with priority
       def emit(value, priority: 1)
-        ::HyperEngine::Result.new(value, priority: priority)
+        ::Amber::Result.new(value, priority: priority)
       end
 
       def method_missing(name, *args)

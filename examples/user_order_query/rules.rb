@@ -8,7 +8,7 @@ require_relative "mock_db"
 
 # 1. Fetch User Object
 # Strategy A: If we have user_id, lookup in DB. High Priority.
-HyperEngine::Rules.register(:user) do
+Amber::Rules.register(:user) do
   condition(user_id) do
     u = MockDB.find_user(user_id)
     # Dynamic Priority: 10
@@ -17,7 +17,7 @@ HyperEngine::Rules.register(:user) do
 end
 
 # 2. Fetch Order Object
-HyperEngine::Rules.register(:order) do
+Amber::Rules.register(:order) do
   condition(order_id) do
     MockDB.find_order(order_id)
   end
@@ -25,7 +25,7 @@ end
 
 # 3. Inference Rule (The Magic): Infer user_id from order
 # Simplified via DSL
-HyperEngine::Rules.infer(:user_id, from: :order)
+Amber::Rules.infer(:user_id, from: :order)
 
 
 # =================================================
@@ -34,11 +34,11 @@ HyperEngine::Rules.infer(:user_id, from: :order)
 
 # 4. VIP Status
 # We want :is_vip to be resolvable directly, delegating to user.is_vip
-HyperEngine::Rules.infer(:is_vip, from: :user)
+Amber::Rules.infer(:is_vip, from: :user)
 
 # 5. Discount Calculation
 # Strategy A: VIP Discount (Priority 10)
-HyperEngine::Rules.register(:discount) do
+Amber::Rules.register(:discount) do
   # Only runs if is_vip is true. 
   # Spy captures :is_vip dependency.
   condition(is_vip) do
@@ -47,7 +47,7 @@ HyperEngine::Rules.register(:discount) do
 end
 
 # Strategy B: Normal Discount (Priority 1)
-HyperEngine::Rules.register(:discount) do
+Amber::Rules.register(:discount) do
   # Always runs.
   emit(1.0, priority: 1)
 end

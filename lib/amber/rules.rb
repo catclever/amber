@@ -2,7 +2,7 @@
 
 require "set"
 
-module HyperEngine
+module Amber
   class Rules
     # Storage structure: { key => [ { deps: [...], block: Proc } ] }
     # Allows multiple computation strategies for a single Key (Strategy Pattern)

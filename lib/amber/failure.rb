@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module HyperEngine
+module Amber
   # Represents a computation failure or rejection.
   # When a Result wraps a Failure, it is considered "rejected" by the Engine.
   class Failure

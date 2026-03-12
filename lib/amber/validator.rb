@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require "ripper"
 
-module HyperEngine
+module Amber
   class Validator
     class ValidationError < StandardError; end
 

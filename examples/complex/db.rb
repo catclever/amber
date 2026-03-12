@@ -37,13 +37,13 @@ module ComplexExample
       product = find_product(item[:product_id])
       
       unless product
-        return HyperEngine::Failure.new("Unknown Product", item)
+        return Amber::Failure.new("Unknown Product", item)
       end
 
       has_stock = check_inventory(product[:warehouse_id], item[:product_id], item[:qty])
       
       unless has_stock
-        return HyperEngine::Failure.new("Out of Stock", item)
+        return Amber::Failure.new("Out of Stock", item)
       end
 
       # Success: Return enriched data

@@ -1,8 +1,8 @@
-require_relative "../lib/hyper_engine"
+require_relative "../lib/amber"
 require_relative "complex/rules"
 
 puts "Generarting DOT file..."
-dot_content = HyperEngine::Rules.to_dot
+dot_content = Amber::Rules.to_dot
 
 output_file = File.join(__dir__, "complex_rules.dot")
 File.write(output_file, dot_content)

@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
-require_relative "version"
-require_relative "rules"
-require_relative "engine"
-require_relative "result"
-require_relative "failure"
-# require_relative "validator" # Optional
+require_relative "amber/version"
+require_relative "amber/rules"
+require_relative "amber/engine"
+require_relative "amber/result"
+require_relative "amber/failure"
+# require_relative "amber/validator" # Optional
 
-module HyperEngine
+module Amber
   class Error < StandardError; end
   
   # Convenience methods for Engine capabilities
