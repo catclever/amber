@@ -9,9 +9,35 @@ require_relative "amber/failure"
 
 module Amber
   class Error < StandardError; end
-  
+  class MissingDataError < Error; end
+  class AmbiguityError < Error; end
+  class CycleError < Error; end
+
+  class Configuration
+    attr_accessor :strict, :debug, :logger
+
+    def initialize
+      @strict = false
+      @debug = false
+      @logger = nil
+    end
+  end
+
   # Convenience methods for Engine capabilities
   class << self
+    def config
+      @config ||= Configuration.new
+    end
+
+    def configure
+      yield(config) if block_given?
+      config
+    end
+
+    def reset_config!
+      @config = Configuration.new
+    end
+
     # Validate cycle dependencies
     def check!
       Rules.analyze_cycles!

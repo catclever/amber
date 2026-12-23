@@ -4,27 +4,72 @@ require "set"
 
 module Amber
   class Rules
-    # Storage structure: { key => [ { deps: [...], block: Proc } ] }
+    # Storage structure: { key => [ { deps: [...], guard_deps: [...], eager_deps: [...], lazy_deps: [...], priority: ..., declared_priority: ..., guard: ..., block: Proc } ] }
     # Allows multiple computation strategies for a single Key (Strategy Pattern)
     @definitions = Hash.new { |h, k| h[k] = [] }
+
+    BRANCHING_NODES = %i[IF UNLESS CASE CASE2 CASE3 IFOP].freeze
 
     class << self
       attr_reader :definitions
 
-      def register(name, &block)
-        # --- A. Boot-time Dry Run ---
+      def clear!
+        @definitions.clear
+      end
+
+      def register(name, priority: nil, guard: nil, lazy_deps: [], &block)
+        # --- A. Boot-time Dry Run (Guard + Body) ---
+        guard_deps = spy_guard_deps(guard)
+
         spy = DependencySpy.new
-        begin
-          spy.instance_eval(&block)
-        rescue StandardError
-          # Ignore runtime errors during dry run, we only care about dependencies
+        dry_run_failed = false
+        if block
+          begin
+            if block.arity == 1
+              spy.instance_eval(&block)
+            else
+              spy.instance_exec(&block)
+            end
+          rescue StandardError
+            dry_run_failed = true
+          end
         end
+
+        explicit_lazy = Set.new(Array(lazy_deps).map(&:to_sym))
+        body_eager = spy.eager_deps - explicit_lazy
+        body_lazy = (spy.lazy_deps - body_eager) | explicit_lazy
+        all_deps = (guard_deps | body_eager | body_lazy).to_a
+
+        static_priority = if priority.is_a?(Numeric)
+                            priority
+                          elsif !dry_run_failed && !spy.dynamic_priority? && !block_has_branching_around_emit?(block)
+                            spy.captured_priorities.empty? ? 1 : spy.captured_priorities.max
+                          else
+                            nil
+                          end
 
         # --- B. Register Static Graph ---
         @definitions[name] << {
-          deps: spy.captured_deps.to_a,
+          deps: all_deps,
+          guard_deps: guard_deps.to_a,
+          eager_deps: body_eager.to_a,
+          lazy_deps: body_lazy.to_a,
+          priority: static_priority,
+          declared_priority: priority,
+          guard: guard,
           block: block
         }
+      end
+
+      def block_has_branching_around_emit?(block)
+        return true unless block
+
+        root = RubyVM::AbstractSyntaxTree.of(block)
+        return true unless root
+
+        ast_branching_around_emit?(root, inside_branch: false)
+      rescue StandardError
+        true
       end
 
       # Dump the dependency graph as JSON structure
@@ -63,6 +108,69 @@ module Amber
           infer(field, from: source)
         end
       end
+
+      private
+
+      def spy_guard_deps(guard)
+        case guard
+        when Symbol
+          Set[guard]
+        when Proc
+          guard_spy = DependencySpy.new
+          begin
+            if guard.arity == 1
+              guard_spy.instance_eval(&guard)
+            else
+              guard_spy.instance_exec(&guard)
+            end
+          rescue StandardError
+            # Ignore runtime errors during guard dry run
+          end
+          guard_spy.captured_deps
+        else
+          if guard.respond_to?(:call)
+            guard_spy = DependencySpy.new
+            begin
+              guard_spy.instance_exec(&guard.method(:call))
+            rescue StandardError
+              # Ignore runtime errors during guard dry run
+            end
+            guard_spy.captured_deps
+          else
+            Set.new
+          end
+        end
+      end
+
+      def ast_branching_around_emit?(node, inside_branch:)
+        return false unless node.is_a?(RubyVM::AbstractSyntaxTree::Node)
+        return true if inside_branch && emit_call_node?(node)
+
+        now_inside = inside_branch || BRANCHING_NODES.include?(node.type)
+
+        node.children.any? do |child|
+          if child.is_a?(RubyVM::AbstractSyntaxTree::Node)
+            ast_branching_around_emit?(child, inside_branch: now_inside)
+          elsif child.is_a?(Array)
+            child.any? do |c|
+              c.is_a?(RubyVM::AbstractSyntaxTree::Node) && ast_branching_around_emit?(c, inside_branch: now_inside)
+            end
+          else
+            false
+          end
+        end
+      end
+
+      def emit_call_node?(node)
+        case node.type
+        when :FCALL, :VCALL
+          node.children[0] == :emit
+        when :CALL, :QCALL
+          node.children[1] == :emit
+        else
+          false
+        end
+      end
     end
   end
 
@@ -75,17 +183,24 @@ module Amber
       definitions.each do |key, strategies|
         # Add Node
         nodes << { id: key, label: key.to_s, type: 'rule' }
-        
-        # Add Edges
-        strategies.each do |strategy|
-          strategy[:deps].each do |dep|
-             edges << { from: key, to: dep, type: 'depends_on' }
-          end
+
+        # A dep is lazy only if it is never eager or guard in any strategy of this key
+        non_lazy_deps = strategies.flat_map { |s| Array(s[:eager_deps]) + Array(s[:guard_deps]) }.to_set
+        all_deps = strategies.flat_map { |s| s[:deps] }.uniq
+
+        # Add Edges (deduplicated by [from, to])
+        all_deps.each do |dep|
+          edges << {
+            from: key,
+            to: dep,
+            type: 'depends_on',
+            lazy: !non_lazy_deps.include?(dep)
+          }
         end
       end
 
       # Unique nodes and edges
-      { nodes: nodes.uniq, edges: edges.uniq }
+      { nodes: nodes.uniq, edges: edges.uniq { |e| [e[:from], e[:to]] } }
     end
 
     def self.check_cycles!(definitions)
@@ -115,8 +230,9 @@ module Amber
 
         strategies.each_with_index do |strategy, index|
           strategy_id = "#{key}_s#{index}"
+          prio_label = strategy[:priority] ? " (p=#{strategy[:priority]})" : ""
           # Strategy Node (The process)
-          dot << "  \"#{strategy_id}\" [shape=ellipse, style=filled, fillcolor=\"#fff9c4\", color=\"#fbc02d\", label=\"Strategy #{index + 1}\", fontsize=10];"
+          dot << "  \"#{strategy_id}\" [shape=ellipse, style=filled, fillcolor=\"#fff9c4\", color=\"#fbc02d\", label=\"Strategy #{index + 1}#{prio_label}\", fontsize=10];"
           
           # Strategy produces Result
           dot << "  \"#{strategy_id}\" -> \"#{key}\" [style=dashed, arrowhead=onormal, color=\"#aaaaaa\"];"
@@ -125,8 +241,17 @@ module Amber
           if strategy[:deps].empty?
             # No dependencies
           else
+            guard_deps = Array(strategy[:guard_deps])
+            lazy_deps = Array(strategy[:lazy_deps])
+            has_guard = !strategy[:guard].nil?
+
             strategy[:deps].each do |dep|
-               dot << "  \"#{dep}\" -> \"#{strategy_id}\";"
+              is_lazy_edge = !guard_deps.include?(dep) && (lazy_deps.include?(dep) || has_guard)
+              if is_lazy_edge
+                dot << "  \"#{dep}\" -> \"#{strategy_id}\" [style=dotted, label=\"lazy\"];"
+              else
+                dot << "  \"#{dep}\" -> \"#{strategy_id}\";"
+              end
             end
           end
         end
@@ -150,7 +275,7 @@ module Amber
       
       if path.include?(current)
         cycle = path[path.index(current)..-1] + [current]
-        raise "CycleError: Circular dependency detected: #{cycle.join(' -> ')}"
+        raise Amber::CycleError, "CycleError: Circular dependency detected: #{cycle.join(' -> ')}"
       end
 
       # If node is not in our graph (e.g. input only), no outgoing edges
@@ -167,28 +292,60 @@ module Amber
   # Spy object: Used to capture dependencies
   # Now defined at module level so Engine can access it easily
   class DependencySpy < BasicObject
-    attr_reader :captured_deps
+    attr_reader :captured_priorities
 
     def initialize
-      @captured_deps = ::Set.new
+      @eager_deps = ::Set.new
+      @lazy_deps = ::Set.new
+      @condition_depth = 0
+      @captured_priorities = []
+      @dynamic_priority = false
+    end
+
+    def eager_deps
+      @eager_deps.dup
+    end
+
+    def lazy_deps
+      @lazy_deps - @eager_deps
+    end
+
+    def captured_deps
+      @eager_deps | @lazy_deps
+    end
+
+    def dynamic_priority?
+      @dynamic_priority
     end
 
     # The condition DSL for Spy
-    # It forces execution of the block to ensure all hidden dependencies are captured.
+    # Dependencies in check are evaluated before entering condition (outer depth -> eager);
+    # dependencies inside the block are evaluated at increased depth -> lazy.
     def condition(check)
-      yield
+      @condition_depth += 1
+      yield if ::Kernel.block_given?
+    ensure
+      @condition_depth -= 1
     end
 
-    # The emit method for Spy (noop, but prevents crashes)
+    # The emit method for Spy (captures static priorities or flags dynamic priority)
     def emit(value, priority: 1)
-      # Do nothing in dry run
+      if ::Numeric === priority
+        @captured_priorities << priority
+      else
+        @dynamic_priority = true
+      end
     end
 
     def method_missing(name, *args)
       # Ignore standard Kernel methods and DSL keywords to prevent them from being captured as dependencies
       return 0 if ::Kernel.respond_to?(name, true) || name == :skip_unless
 
-      @captured_deps << name
+      if @condition_depth == 0
+        @eager_deps << name
+      else
+        @lazy_deps << name
+      end
       # Return a DummyObject instead of 0. 
       # This ensures that chained calls (e.g. user.name, order.amount) don't crash the dry run
       # and prevent subsequent dependencies from being discovered.
